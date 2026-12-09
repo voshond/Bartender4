@@ -176,6 +176,96 @@ local validAnchors = {
 	BOTTOMRIGHT = "BOTTOMRIGHT",
 }
 
+-- the bars offered as a style source, with their short button labels
+local styleSourceBars = {
+	{ "PetBar", L["Pet"] },
+	{ "StanceBar", L["Stance"] },
+	{ "TotemBar", L["Totem"] },
+	{ "BagBar", L["Bags"] },
+	{ "MicroMenu", L["Micro"] },
+	{ "Vehicle", L["Vehicle"] },
+	{ "ExtraActionBar", L["Extra"] },
+	{ "QueueStatus", L["Queue"] },
+	{ "Status", L["Status"] },
+	{ "BlizzardArt", L["Art"] },
+}
+
+local function notifyStyleChange()
+	LibStub("AceConfigRegistry-3.0"):NotifyChange("Bartender4")
+end
+
+local function getCopyStyleOptions()
+	local args = {
+		copystyleheader = {
+			order = 300,
+			type = "header",
+			name = L["Copy Style"],
+		},
+		copystyledesc = {
+			order = 301,
+			type = "description",
+			name = L["Copy the scale, alpha, padding, button look and text style of another bar to this bar. Green bars have a changed style, white bars use the defaults."],
+		},
+		copystylebreak = {
+			order = 400,
+			type = "description",
+			name = "",
+		},
+		copystylebreak2 = {
+			order = 499,
+			type = "description",
+			name = "",
+		},
+		copystyleall = {
+			order = 500,
+			type = "execute",
+			name = L["Apply to All Bars"],
+			desc = L["Copy the style of this bar to every other enabled bar."],
+			confirm = true,
+			confirmText = L["Copy the style of this bar to every other enabled bar?"],
+			func = function(info)
+				local source = barregistry[info[2]]
+				for _, bar in pairs(barregistry) do
+					if bar ~= source and not bar.disabled then
+						bar:CopyStyleFrom(source)
+					end
+				end
+				notifyStyleChange()
+			end,
+		},
+	}
+
+	local function addSource(id, label, order)
+		args["copystyle" .. id] = {
+			order = order,
+			type = "execute",
+			width = "half",
+			name = function()
+				local bar = barregistry[id]
+				local color = bar and bar:HasCustomStyle() and "ff00ff00" or "ffffffff"
+				return ("|c%s%s|r"):format(color, label)
+			end,
+			desc = function()
+				local bar = barregistry[id]
+				return L["Copy the style of %s to this bar."]:format(bar and bar.name or label)
+			end,
+			hidden = function(info) return not barregistry[id] or info[2] == id end,
+			func = function(info)
+				barregistry[info[2]]:CopyStyleFrom(barregistry[id])
+				notifyStyleChange()
+			end,
+		}
+	end
+
+	for i, id in ipairs(Bartender4:GetModule("ActionBars").LIST_ACTIONBARS) do
+		addSource(tostring(id), tostring(id), 310 + i)
+	end
+	for i, source in ipairs(styleSourceBars) do
+		addSource(source[1], source[2], 410 + i)
+	end
+	return args
+end
+
 local options
 function Bar:GetOptionObject()
 	local otbl = {
@@ -467,5 +557,8 @@ function Bar:GetOptionObject()
 			},
 		}
 	}
+	for key, option in pairs(getCopyStyleOptions()) do
+		otbl.general.args[key] = option
+	end
 	return Bartender4:NewOptionObject(otbl)
 end
