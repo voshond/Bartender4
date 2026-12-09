@@ -22,6 +22,7 @@ local defaults = { profile = Bartender4.Util:Merge({
 		vehicle = true,
 	},
 }, Bartender4.ButtonBar.defaults) }
+PetBar.styleDefaults = defaults.profile
 
 function PetBarMod:OnInitialize()
 	self.db = Bartender4.db:RegisterNamespace("PetBar", defaults)

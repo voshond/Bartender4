@@ -25,6 +25,7 @@ local defaults = { profile = Bartender4.Util:Merge({
 	},
 	hidehotkey = true,
 }, Bartender4.ButtonBar.defaults) }
+StanceBar.styleDefaults = defaults.profile
 
 function StanceBarMod:OnInitialize()
 	self.db = Bartender4.db:RegisterNamespace("StanceBar", defaults)

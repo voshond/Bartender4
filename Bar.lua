@@ -547,6 +547,95 @@ function Bar:CopyCustomConditionals()
 	self:InitVisibilityDriver()
 end
 
+--[[===================================================================================
+	Bar Style
+===================================================================================]]--
+
+-- config paths that make up the look of a bar, copied between bars
+Bar.styleKeys = { "alpha", "position.scale" }
+-- what a bar's style is compared against to tell whether it was changed
+Bar.styleDefaults = defaults
+
+-- a value in a config table, nil when a table on the way is missing
+local function getStyleValue(tbl, path)
+	for key in path:gmatch("[^.]+") do
+		if type(tbl) ~= "table" then return nil end
+		tbl = tbl[key]
+	end
+	return tbl
+end
+
+local function splitStylePath(path)
+	local keys = {}
+	for key in path:gmatch("[^.]+") do
+		table.insert(keys, key)
+	end
+	return keys
+end
+
+-- a value in a defaults table, using its AceDB '**' fallbacks
+local function getStyleDefault(tbl, keys, index)
+	if index > #keys then return tbl end
+	if type(tbl) ~= "table" then return nil end
+	local value
+	if tbl[keys[index]] ~= nil then
+		value = getStyleDefault(tbl[keys[index]], keys, index + 1)
+	end
+	if value == nil and tbl["**"] then
+		value = getStyleDefault(tbl["**"], keys, index + 1)
+	end
+	return value
+end
+
+local function setStyleValue(tbl, path, value)
+	local parent, last = tbl, nil
+	for key in path:gmatch("[^.]+") do
+		if last then
+			if type(parent[last]) ~= "table" then parent[last] = {} end
+			parent = parent[last]
+		end
+		last = key
+	end
+	parent[last] = type(value) == "table" and Bartender4.Util:Merge({}, value) or value
+end
+
+local function sameStyleValue(a, b)
+	if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+	for k, v in pairs(a) do
+		if b[k] ~= v then return false end
+	end
+	for k, v in pairs(b) do
+		if a[k] ~= v then return false end
+	end
+	return true
+end
+
+function Bar:HasCustomStyle()
+	for _, path in ipairs(self.styleKeys) do
+		local default = getStyleDefault(self.styleDefaults, splitStylePath(path), 1)
+		if not sameStyleValue(getStyleValue(self.config, path), default) then
+			return true
+		end
+	end
+	return false
+end
+
+-- copies every style value the source bar has and this bar supports
+function Bar:CopyStyleFrom(source)
+	for _, path in ipairs(self.styleKeys) do
+		local value = getStyleValue(source.config, path)
+		if value ~= nil then
+			setStyleValue(self.config, path, value)
+		end
+	end
+	self:ApplyStyle()
+end
+
+function Bar:ApplyStyle()
+	self:SetConfigScale(self.config.position.scale)
+	self:SetConfigAlpha()
+end
+
 function Bar:Enable()
 	if not self.disabled then return end
 	self.disabled = nil

@@ -373,6 +373,13 @@ function ActionBar:SetFlyoutDirection(state)
 	self:UpdateButtonConfig()
 end
 
+ActionBar.styleKeys = { unpack(StateBar.styleKeys) }
+for _, element in ipairs({ "hotkey", "count", "macro" }) do
+	for _, key in ipairs({ "font", "fontSize", "fontFlags", "fontColor", "textAnchor", "textOffsetX", "textOffsetY", "textJustifyH" }) do
+		table.insert(ActionBar.styleKeys, ("elements.%s.%s"):format(element, key))
+	end
+end
+
 function ActionBar:GetStyleFont(element)
 	return self.config.elements[element].font
 end
