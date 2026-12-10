@@ -230,6 +230,7 @@ end
 
 StanceBar.button_width = 30
 StanceBar.button_height = 30
+StanceBar.FramedSupport = true
 function StanceBar:UpdateStanceButtons()
 	local buttons = self.buttons or {}
 

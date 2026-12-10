@@ -18,6 +18,14 @@ local defaults = Bartender4.Util:Merge({
 	hideborder = false,
 	skin = {
 		Zoom = false,
+		Style = "default",
+		Padding = 1,
+		Border = "Bartender4 Pixel",
+		BorderSize = 1,
+		BorderColor = { r = 0, g = 0, b = 0, a = 1 },
+		Background = "Solid",
+		BackgroundColor = { r = 0, g = 0, b = 0, a = 0.5 },
+		BackgroundInset = 0,
 	},
 }, Bartender4.Bar.defaults)
 
@@ -26,6 +34,7 @@ Bartender4.ButtonBar.prototype = ButtonBar
 Bartender4.ButtonBar.defaults = defaults
 
 local Masque = LibStub("Masque", true)
+local ButtonSkin = Bartender4.ButtonSkin
 
 function Bartender4.ButtonBar:Create(id, config, name, noSkinning)
 	local bar = setmetatable(Bartender4.Bar:Create(id, config, name), ButtonBar_MT)
@@ -49,7 +58,9 @@ function ButtonBar:UpdateButtonConfig()
 
 end
 
-ButtonBar.styleKeys = { "padding", "hidemacrotext", "hidehotkey", "hideequipped", "hideborder", "skin.Zoom", unpack(Bar.styleKeys) }
+ButtonBar.styleKeys = { "padding", "hidemacrotext", "hidehotkey", "hideequipped", "hideborder", "skin.Zoom",
+	"skin.Style", "skin.Width", "skin.Height", "skin.Padding", "skin.Border", "skin.BorderSize", "skin.BorderColor",
+	"skin.Background", "skin.BackgroundColor", "skin.BackgroundInset", unpack(Bar.styleKeys) }
 ButtonBar.styleDefaults = defaults
 
 function ButtonBar:ApplyStyle()
@@ -92,6 +103,48 @@ end
 function ButtonBar:SetZoom(zoom)
 	self.config.skin.Zoom = zoom
 	self:UpdateButtonConfig()
+	self:UpdateButtonLayout()
+end
+
+-- bars whose buttons can use the framed style
+ButtonBar.FramedSupport = false
+
+function ButtonBar:SupportsFramed()
+	return self.FramedSupport and not Masque
+end
+
+function ButtonBar:IsFramed()
+	return self:SupportsFramed() and self.config.skin.Style == "framed"
+end
+
+-- the size of the buttons on this bar, the framed style may change it
+function ButtonBar:GetButtonSize()
+	if self:IsFramed() then
+		return self.config.skin.Width or self.button_width, self.config.skin.Height or self.button_height
+	end
+	return self.button_width, self.button_height
+end
+
+function ButtonBar:GetSkinOption(key)
+	if key == "Width" then
+		return self.config.skin.Width or self.button_width
+	elseif key == "Height" then
+		return self.config.skin.Height or self.button_height
+	end
+	local value = self.config.skin[key]
+	if type(value) == "table" then
+		return value.r, value.g, value.b, value.a
+	end
+	return value
+end
+
+function ButtonBar:SetSkinOption(key, ...)
+	if type(self.config.skin[key]) == "table" then
+		local r, g, b, a = ...
+		self.config.skin[key] = { r = r, g = g, b = b, a = a }
+	else
+		self.config.skin[key] = ...
+	end
 	self:UpdateButtonLayout()
 end
 
@@ -199,7 +252,8 @@ function ButtonBar:UpdateButtonLayout()
 
 	-- the size of a button including its margin, and the space between two button frames
 	local margin = self.button_margin
-	local cell_width, cell_height = self.button_width + 2 * margin, self.button_height + 2 * margin
+	local button_width, button_height = self:GetButtonSize()
+	local cell_width, cell_height = button_width + 2 * margin, button_height + 2 * margin
 	local hspace, vspace = hpad + 2 * margin, vpad + 2 * margin
 
 	self:SetSize((cell_width + hpad) * ButtonPerRow - hpad + 8, (cell_height + vpad) * Rows - vpad + 8)
@@ -260,12 +314,26 @@ function ButtonBar:UpdateButtonLayout()
 	end
 
 	if not Masque then
+		local framed = self:IsFramed()
 		for i = 1, #buttons do
 			local button = buttons[i]
-			if button.icon and self.config.skin.Zoom then
-				button.icon:SetTexCoord(0.07,0.93,0.07,0.93)
-			elseif button.icon then
-				button.icon:SetTexCoord(0,1,0,1)
+			if framed then
+				ButtonSkin.Apply(button, self.config.skin, button_width, button_height)
+			else
+				if ButtonSkin.Remove(button) then
+					-- let the button lay out its own art again
+					if button.UpdateAction then
+						button:UpdateAction(true)
+					elseif button.Update then
+						button:Update()
+					end
+				end
+
+				if button.icon and self.config.skin.Zoom then
+					button.icon:SetTexCoord(0.07,0.93,0.07,0.93)
+				elseif button.icon then
+					button.icon:SetTexCoord(0,1,0,1)
+				end
 			end
 		end
 	end

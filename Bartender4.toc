@@ -65,6 +65,7 @@ HideBlizzard.lua
 
 ## Prototypes ##
 Bar.lua
+ButtonSkin.lua
 ButtonBar.lua
 StateBar.lua
 ActionBar.lua

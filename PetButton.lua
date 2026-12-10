@@ -193,6 +193,7 @@ function PetButtonPrototype:Update()
 
 	self:UpdateCooldown()
 	self:UpdateHotkeys()
+	Bartender4.ButtonSkin.Refresh(self)
 end
 
 function PetButtonPrototype:UpdateHotkeys()
