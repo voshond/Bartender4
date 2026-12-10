@@ -120,6 +120,7 @@ local ActionBar_MT = {__index = Bartender4.ActionBar}
 
 -- export defaults for other modules
 Bartender4.ActionBar.defaults = abdefaults['**']
+Bartender4.ActionBar.styleDefaults = abdefaults['**']
 
 function BT4ActionBars:OnInitialize()
 	self.db = Bartender4.db:RegisterNamespace("ActionBars", defaults)

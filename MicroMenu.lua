@@ -105,6 +105,7 @@ local defaults = { profile = Bartender4.Util:Merge({
 		scale = Bartender4.GameType.Classic and 0.8 or 1.0,
 	},
 }, Bartender4.ButtonBar.defaults) }
+MicroMenuBar.styleDefaults = defaults.profile
 
 function MicroMenuMod:OnInitialize()
 	self.db = Bartender4.db:RegisterNamespace("MicroMenu", defaults)

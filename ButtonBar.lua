@@ -49,6 +49,15 @@ function ButtonBar:UpdateButtonConfig()
 
 end
 
+ButtonBar.styleKeys = { "padding", "hidemacrotext", "hidehotkey", "hideequipped", "hideborder", "skin.Zoom", unpack(Bar.styleKeys) }
+ButtonBar.styleDefaults = defaults
+
+function ButtonBar:ApplyStyle()
+	Bar.ApplyStyle(self)
+	self:UpdateButtonConfig()
+	self:UpdateButtonLayout()
+end
+
 -- get the current padding
 function ButtonBar:GetPadding()
 	return self.config.padding
