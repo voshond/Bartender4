@@ -182,43 +182,56 @@ local function updateSource(state, region, fromAtlas)
 end
 
 --[[
-	Blizzard made the cast animation, the target reticle and the interrupt display for a 45px button with a rounded icon.
+	Blizzard made the cast animation, the interrupt display and the target reticle for a 45px button with a rounded icon.
 	On framed buttons they are fitted to the icon inside the border.
 ]]
 local BLIZZARD_ICON_SIZE = 45
 local SQUARE_MASK = [[Interface\Buttons\WHITE8X8]]
 
--- the parts of the cast animation which are laid out once, nil if the button has none
-local function getCastRegions(button)
-	local cast = button.SpellCastAnimFrame
-	if not cast then return nil end
+-- the parts of the cast effects which are laid out once, nil if the button has none
+local function getEffectRegions(button)
+	local cast, interrupt = button.SpellCastAnimFrame, button.InterruptDisplay
+	if not (cast and interrupt) then return nil end
 	return {
-		frames = { cast.Fill, cast.EndBurst },
-		glow = cast.Fill.InnerGlowTexture,
-		masks = { cast.Fill.FillMask, cast.EndBurst.EndMask },
+		-- frames which cover the icon
+		frames = { cast.Fill, cast.EndBurst, interrupt.Base, interrupt.Highlight },
+		-- textures which cover their frame
+		fills = { cast.Fill.InnerGlowTexture, interrupt.Base.Base },
+		-- rounded masks, which become square
+		masks = { cast.Fill.FillMask, cast.EndBurst.EndMask, interrupt.Highlight.Mask },
+		-- the interrupt sweep, which slides down over the icon
+		sweep = interrupt.Highlight.HighlightTexture,
+		sweepAnim = interrupt.Highlight.AnimIn.Translation,
 	}
 end
 
 local function fitCastEffects(button, state)
-	local cast = getCastRegions(button)
-	if cast then
-		for _, frame in ipairs(cast.frames) do
+	local effects = getEffectRegions(button)
+	if effects then
+		for _, frame in ipairs(effects.frames) do
 			frame:ClearAllPoints()
 			frame:SetAllPoints(button.icon)
 		end
-		cast.glow:ClearAllPoints()
-		cast.glow:SetAllPoints(button.SpellCastAnimFrame.Fill)
-		-- a square mask clips the fill to the icon
-		for _, mask in ipairs(cast.masks) do
+		for _, region in ipairs(effects.fills) do
+			region:ClearAllPoints()
+			region:SetAllPoints(region:GetParent())
+		end
+		for _, mask in ipairs(effects.masks) do
 			mask:SetTexture(SQUARE_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
 			mask:ClearAllPoints()
 			mask:SetAllPoints(mask:GetParent())
 		end
+
+		local scaleX, scaleY = state.iconWidth / BLIZZARD_ICON_SIZE, state.iconHeight / BLIZZARD_ICON_SIZE
+		local sweep = state.sweep
+		effects.sweep:SetSize(sweep.width * scaleX, sweep.height * scaleY)
+		effects.sweep:ClearAllPoints()
+		effects.sweep:SetPoint("CENTER", sweep.x * scaleX, sweep.y * scaleY)
+		effects.sweepAnim:SetOffset(sweep.offsetX * scaleX, sweep.offsetY * scaleY)
 	end
 
-	local scale = math.min(state.iconWidth, state.iconHeight) / BLIZZARD_ICON_SIZE
-	for _, frame in pairs({ button.TargetReticleAnimFrame, button.InterruptDisplay }) do
-		frame:SetScale(scale)
+	if button.TargetReticleAnimFrame then
+		button.TargetReticleAnimFrame:SetScale(math.min(state.iconWidth, state.iconHeight) / BLIZZARD_ICON_SIZE)
 	end
 end
 
@@ -238,25 +251,32 @@ local function fitCastFill(button, state)
 end
 
 local function saveCastEffects(button, state)
-	local cast = getCastRegions(button)
-	if not cast then return end
-	for _, region in ipairs(cast.frames) do
-		state.regions[region] = saveRegion(region)
+	local effects = getEffectRegions(button)
+	if not effects then return end
+	for _, list in ipairs({ effects.frames, effects.fills, effects.masks, { effects.sweep } }) do
+		for _, region in ipairs(list) do
+			state.regions[region] = saveRegion(region)
+		end
 	end
-	state.regions[cast.glow] = saveRegion(cast.glow)
-	state.castMasks = {}
-	for _, mask in ipairs(cast.masks) do
-		state.regions[mask] = saveRegion(mask)
-		state.castMasks[mask] = mask:GetAtlas()
+	state.effectMasks = {}
+	for _, mask in ipairs(effects.masks) do
+		state.effectMasks[mask] = mask:GetAtlas()
 	end
+
+	local _, _, _, x, y = effects.sweep:GetPoint(1)
+	local offsetX, offsetY = effects.sweepAnim:GetOffset()
+	state.sweep = { width = effects.sweep:GetWidth(), height = effects.sweep:GetHeight(), x = x, y = y, offsetX = offsetX, offsetY = offsetY }
 end
 
 local function restoreCastEffects(button, state)
-	for mask, atlas in pairs(state.castMasks or {}) do
+	for mask, atlas in pairs(state.effectMasks or {}) do
 		mask:SetAtlas(atlas)
 	end
-	for _, frame in pairs({ button.TargetReticleAnimFrame, button.InterruptDisplay }) do
-		frame:SetScale(1)
+	if state.sweep then
+		button.InterruptDisplay.Highlight.AnimIn.Translation:SetOffset(state.sweep.offsetX, state.sweep.offsetY)
+	end
+	if button.TargetReticleAnimFrame then
+		button.TargetReticleAnimFrame:SetScale(1)
 	end
 end
 
