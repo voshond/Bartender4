@@ -21,30 +21,63 @@ end
 -- the button state of every button which was framed once
 local states = setmetatable({}, {__mode = "k"})
 
--- textures drawn over the icon, which follow it inside the border
--- spell alerts, cast animations and autocast art stay on the whole button
-local function getIconRegions(button)
-	return {
-		button.cooldown,
-		button.SlotBackground,
-		button.Flash,
-		button.SpellHighlightTexture,
-		button.NewActionTexture,
-		button:GetHighlightTexture(),
-		button:GetPushedTexture(),
-		button:GetCheckedTexture(),
-	}
-end
+--[[
+	A button kind says where the artwork of a button is:
+	"icon" buttons (action, pet, stance) draw an icon texture with state textures over it
+	"art" buttons (micro menu) draw the whole button in their normal, pushed and disabled atlases
+]]
+local kinds = {}
 
--- the modern button states are rounded frames, which do not fit a square border
--- the framed style uses the square textures of the classic buttons instead
-local function getStateTextures(button)
-	return {
-		{ region = button:GetHighlightTexture(), file = [[Interface\Buttons\ButtonHilight-Square]], blendMode = "ADD" },
-		{ region = button:GetCheckedTexture(), file = [[Interface\Buttons\CheckButtonHilight]], blendMode = "ADD" },
-		{ region = button:GetPushedTexture(), file = [[Interface\Buttons\UI-Quickslot-Depress]], blendMode = "BLEND" },
-	}
-end
+kinds.icon = {
+	-- the textures which show the artwork, cropped inside the border
+	art = function(button)
+		return { button.icon }
+	end,
+	-- textures drawn over the artwork, which follow it inside the border
+	-- spell alerts, cast animations and autocast art stay on the whole button
+	overlays = function(button)
+		return {
+			button.cooldown,
+			button.SlotBackground,
+			button.Flash,
+			button.SpellHighlightTexture,
+			button.NewActionTexture,
+			button:GetHighlightTexture(),
+			button:GetPushedTexture(),
+			button:GetCheckedTexture(),
+		}
+	end,
+	-- the frame the border is replacing
+	hidden = function(button)
+		return { button:GetNormalTexture() }
+	end,
+	-- the modern button states are rounded frames, which do not fit a square border
+	-- the framed style uses the square textures of the classic buttons instead
+	states = function(button)
+		return {
+			{ region = button:GetHighlightTexture(), file = [[Interface\Buttons\ButtonHilight-Square]], blendMode = "ADD" },
+			{ region = button:GetCheckedTexture(), file = [[Interface\Buttons\CheckButtonHilight]], blendMode = "ADD" },
+			{ region = button:GetPushedTexture(), file = [[Interface\Buttons\UI-Quickslot-Depress]], blendMode = "BLEND" },
+		}
+	end,
+}
+
+kinds.art = {
+	art = function(button)
+		return { button:GetNormalTexture(), button:GetPushedTexture(), button:GetDisabledTexture() }
+	end,
+	overlays = function(button)
+		return { button:GetHighlightTexture() }
+	end,
+	hidden = function(button)
+		return { button.Background, button.PushedBackground }
+	end,
+	states = function(button)
+		return {
+			{ region = button:GetHighlightTexture(), file = [[Interface\Buttons\ButtonHilight-Square]], blendMode = "ADD" },
+		}
+	end,
+}
 
 local function saveArt(region)
 	return { atlas = region:GetAtlas(), texture = region:GetTexture(), blendMode = region:GetBlendMode() }
@@ -78,26 +111,54 @@ local function restoreRegion(region, saved)
 	end
 end
 
--- trims the baked icon edge, then crops the longer side so the artwork fills a non-square icon without stretching
-local ICON_TRIM = 0.08
-function ButtonSkin.TexCoords(width, height)
-	local cropX, cropY = ICON_TRIM, ICON_TRIM
-	if width > height then
-		cropY = 0.5 - (0.5 - ICON_TRIM) * height / width
-	elseif height > width then
-		cropX = 0.5 - (0.5 - ICON_TRIM) * width / height
+-- the part of a texture which fills the given size without stretching, after trimming each edge by `crop`
+-- `aspect` is the width of the texture divided by its height
+function ButtonSkin.TexCoords(width, height, crop, aspect)
+	local w, h = 1 - 2 * crop, 1 - 2 * crop
+	local visible, target = aspect * w / h, width / height
+	if visible > target then
+		w = w * target / visible
+	else
+		h = h * visible / target
 	end
-	return cropX, 1 - cropX, cropY, 1 - cropY
+	return 0.5 - w / 2, 0.5 + w / 2, 0.5 - h / 2, 0.5 + h / 2
 end
 
-local function createState(button)
-	local state = { regions = {} }
+-- crops a texture, inside the part of its atlas if it has one
+local function cropTexture(region, state)
+	local info = region:GetAtlas() and C_Texture.GetAtlasInfo(region:GetAtlas())
+	if not info then
+		region:SetTexCoord(ButtonSkin.TexCoords(state.iconWidth, state.iconHeight, state.crop, 1))
+		return
+	end
+
+	local left, right, top, bottom = ButtonSkin.TexCoords(state.iconWidth, state.iconHeight, state.crop, info.width / info.height)
+	local atlasWidth, atlasHeight = info.rightTexCoord - info.leftTexCoord, info.bottomTexCoord - info.topTexCoord
+	region:SetTexCoord(info.leftTexCoord + left * atlasWidth, info.leftTexCoord + right * atlasWidth,
+		info.topTexCoord + top * atlasHeight, info.topTexCoord + bottom * atlasHeight)
+end
+
+local function createState(button, kind)
+	local state = { kind = kinds[kind], regions = {} }
 
 	state.background = button:CreateTexture(nil, "BACKGROUND", nil, -8)
 
 	-- above the cooldown swipe, so the border is never covered
 	state.border = CreateFrame("Frame", nil, button, "BackdropTemplate")
 	state.border:SetAllPoints(button)
+
+	-- a new atlas brings its own texture coordinates, crop it again
+	if kind == "art" then
+		local refresh = function() ButtonSkin.Refresh(button) end
+		for _, region in pairs(state.kind.art(button)) do
+			hooksecurefunc(region, "SetAtlas", refresh)
+		end
+		for _, method in ipairs({ "SetNormalAtlas", "SetPushedAtlas", "SetDisabledAtlas" }) do
+			if button[method] then
+				hooksecurefunc(button, method, refresh)
+			end
+		end
+	end
 
 	states[button] = state
 	return state
@@ -123,24 +184,25 @@ local function applyBorder(state, skin, button)
 	else
 		border:ClearBackdrop()
 	end
-	border:SetFrameLevel(button.cooldown:GetFrameLevel() + 1)
+	border:SetFrameLevel((button.cooldown or button):GetFrameLevel() + 1)
 	border:Show()
 end
 
--- frames the button at the given size
-function ButtonSkin.Apply(button, skin, width, height)
-	local state = states[button] or createState(button)
+-- frames the button at the given size, `kind` is a key of the kinds table
+function ButtonSkin.Apply(button, skin, width, height, kind)
+	local state = states[button] or createState(button, kind)
 
 	if not state.active then
 		state.width, state.height = button:GetSize()
-		state.regions[button.icon] = saveRegion(button.icon)
-		for _, region in pairs(getIconRegions(button)) do
-			state.regions[region] = saveRegion(region)
+		for _, list in ipairs({ state.kind.art(button), state.kind.overlays(button) }) do
+			for _, region in pairs(list) do
+				state.regions[region] = saveRegion(region)
+			end
 		end
-		state.art = {}
-		for _, art in ipairs(getStateTextures(button)) do
+		state.states = {}
+		for _, art in ipairs(state.kind.states(button)) do
 			if art.region then
-				state.art[art.region] = saveArt(art.region)
+				state.states[art.region] = saveArt(art.region)
 				art.region:SetTexture(art.file)
 				art.region:SetTexCoord(0, 1, 0, 1)
 				art.region:SetBlendMode(art.blendMode)
@@ -151,6 +213,7 @@ function ButtonSkin.Apply(button, skin, width, height)
 
 	state.padding = math.min(skin.Padding, (math.min(width, height) - 2) / 2)
 	state.iconWidth, state.iconHeight = width - 2 * state.padding, height - 2 * state.padding
+	state.crop = skin.Crop
 
 	button:SetSize(width, height)
 	applyBackground(state, skin)
@@ -158,28 +221,30 @@ function ButtonSkin.Apply(button, skin, width, height)
 	ButtonSkin.Refresh(button)
 end
 
--- puts the icon and its overlays back inside the border, after the button library moved them
+-- puts the artwork and its overlays back inside the border, after the button moved or replaced them
 function ButtonSkin.Refresh(button)
 	local state = states[button]
 	if not (state and state.active) then return end
 
-	local icon, padding = button.icon, state.padding
-	icon:ClearAllPoints()
-	icon:SetPoint("TOPLEFT", button, "TOPLEFT", padding, -padding)
-	icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -padding, padding)
-	icon:SetTexCoord(ButtonSkin.TexCoords(state.iconWidth, state.iconHeight))
-	if button.IconMask then
-		icon:RemoveMaskTexture(button.IconMask)
-	end
-
-	local normal = button:GetNormalTexture()
-	if normal then
-		normal:SetAlpha(0)
-	end
-
-	for _, region in pairs(getIconRegions(button)) do
+	local padding, first = state.padding, nil
+	for _, region in pairs(state.kind.art(button)) do
 		region:ClearAllPoints()
-		region:SetAllPoints(icon)
+		region:SetPoint("TOPLEFT", button, "TOPLEFT", padding, -padding)
+		region:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -padding, padding)
+		cropTexture(region, state)
+		first = first or region
+	end
+	if button.IconMask and button.icon then
+		button.icon:RemoveMaskTexture(button.IconMask)
+	end
+
+	for _, region in pairs(state.kind.hidden(button)) do
+		region:SetAlpha(0)
+	end
+
+	for _, region in pairs(state.kind.overlays(button)) do
+		region:ClearAllPoints()
+		region:SetAllPoints(first)
 	end
 end
 
@@ -193,17 +258,23 @@ function ButtonSkin.Remove(button)
 	state.border:Hide()
 
 	button:SetSize(state.width, state.height)
-	for region, saved in pairs(state.art) do
+	for region, saved in pairs(state.states) do
 		restoreArt(region, saved)
 	end
 	for region, saved in pairs(state.regions) do
 		restoreRegion(region, saved)
 	end
-	button.icon:SetTexCoord(0, 1, 0, 1)
+	for _, region in pairs(state.kind.art(button)) do
+		local atlas = region:GetAtlas()
+		if atlas then
+			region:SetAtlas(atlas)
+		else
+			region:SetTexCoord(0, 1, 0, 1)
+		end
+	end
 
-	local normal = button:GetNormalTexture()
-	if normal then
-		normal:SetAlpha(1)
+	for _, region in pairs(state.kind.hidden(button)) do
+		region:SetAlpha(1)
 	end
 
 	return true

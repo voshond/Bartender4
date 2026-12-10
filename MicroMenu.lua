@@ -104,6 +104,10 @@ local defaults = { profile = Bartender4.Util:Merge({
 	position = {
 		scale = Bartender4.GameType.Classic and 0.8 or 1.0,
 	},
+	skin = {
+		-- the micro buttons have a rounded plate around their symbol
+		Crop = 0.15,
+	},
 }, Bartender4.ButtonBar.defaults) }
 MicroMenuBar.styleDefaults = defaults.profile
 
@@ -214,6 +218,8 @@ end
 MicroMenuBar.button_width = 32
 MicroMenuBar.button_height = 40
 MicroMenuBar.vpad_offset = 0
+MicroMenuBar.FramedSupport = true
+MicroMenuBar.FramedKind = "art"
 if Bartender4.GameType.Mainline then
 	MicroMenuBar.hpad_offset = -8
 end
@@ -235,6 +241,7 @@ function MicroMenuBar:UpdateButtonLayout()
 		HelpMicroButton:SetParent(self)
 		HelpMicroButton:ClearAllPoints()
 		HelpMicroButton:SetAllPoints(StoreMicroButton)
+		self:SkinButton(HelpMicroButton)
 		-- If the StoreButton is hidden we want to replace it with the Help button
 		if not StoreMicroButton:IsShown() then
 			HelpMicroButton:Show()

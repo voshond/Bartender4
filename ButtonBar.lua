@@ -20,6 +20,7 @@ local defaults = Bartender4.Util:Merge({
 		Zoom = false,
 		Style = "default",
 		Padding = 1,
+		Crop = 0.08,
 		Border = "Bartender4 Pixel",
 		BorderSize = 1,
 		BorderColor = { r = 0, g = 0, b = 0, a = 1 },
@@ -59,7 +60,7 @@ function ButtonBar:UpdateButtonConfig()
 end
 
 ButtonBar.styleKeys = { "padding", "hidemacrotext", "hidehotkey", "hideequipped", "hideborder", "skin.Zoom",
-	"skin.Style", "skin.Width", "skin.Height", "skin.Padding", "skin.Border", "skin.BorderSize", "skin.BorderColor",
+	"skin.Style", "skin.Width", "skin.Height", "skin.Padding", "skin.Crop", "skin.Border", "skin.BorderSize", "skin.BorderColor",
 	"skin.Background", "skin.BackgroundColor", "skin.BackgroundInset", unpack(Bar.styleKeys) }
 ButtonBar.styleDefaults = defaults
 
@@ -106,8 +107,9 @@ function ButtonBar:SetZoom(zoom)
 	self:UpdateButtonLayout()
 end
 
--- bars whose buttons can use the framed style
+-- bars whose buttons can use the framed style, and the ButtonSkin kind of their buttons
 ButtonBar.FramedSupport = false
+ButtonBar.FramedKind = "icon"
 
 function ButtonBar:SupportsFramed()
 	return self.FramedSupport and not Masque
@@ -314,28 +316,33 @@ function ButtonBar:UpdateButtonLayout()
 	end
 
 	if not Masque then
-		local framed = self:IsFramed()
 		for i = 1, #buttons do
-			local button = buttons[i]
-			if framed then
-				ButtonSkin.Apply(button, self.config.skin, button_width, button_height)
-			else
-				if ButtonSkin.Remove(button) then
-					-- let the button lay out its own art again
-					if button.UpdateAction then
-						button:UpdateAction(true)
-					elseif button.Update then
-						button:Update()
-					end
-				end
-
-				if button.icon and self.config.skin.Zoom then
-					button.icon:SetTexCoord(0.07,0.93,0.07,0.93)
-				elseif button.icon then
-					button.icon:SetTexCoord(0,1,0,1)
-				end
-			end
+			self:SkinButton(buttons[i])
 		end
+	end
+end
+
+-- applies the framed style or the zoom to a button
+function ButtonBar:SkinButton(button)
+	if self:IsFramed() then
+		local width, height = self:GetButtonSize()
+		ButtonSkin.Apply(button, self.config.skin, width, height, self.FramedKind)
+		return
+	end
+
+	if ButtonSkin.Remove(button) then
+		-- let the button lay out its own art again
+		if button.UpdateAction then
+			button:UpdateAction(true)
+		elseif button.Update then
+			button:Update()
+		end
+	end
+
+	if button.icon and self.config.skin.Zoom then
+		button.icon:SetTexCoord(0.07,0.93,0.07,0.93)
+	elseif button.icon then
+		button.icon:SetTexCoord(0,1,0,1)
 	end
 end
 
