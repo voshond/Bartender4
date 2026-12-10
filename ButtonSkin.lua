@@ -152,7 +152,7 @@ local FULL_SOURCE = { left = 0, right = 1, top = 0, bottom = 1, aspect = 1 }
 -- the part of its texture a region shows, as the button set it
 local function readSource(region, aspect)
 	local left, top, _, _, _, _, right, bottom = region:GetTexCoord()
-	return { left = left, right = right, top = top, bottom = bottom, aspect = aspect }
+	return { left = left, right = right, top = top, bottom = bottom, aspect = aspect, atlas = region:GetAtlas() }
 end
 
 local function setTexCoord(state, region, left, right, top, bottom)
@@ -171,9 +171,13 @@ local function cropTexture(region, state)
 end
 
 -- takes the part of its texture the button just set, and crops it
-local function updateSource(state, region)
+-- setting the atlas a texture already has may keep the cropped coordinates, then the known part is cropped again
+local function updateSource(state, region, fromAtlas)
 	if not state.active or state.cropping then return end
-	state.sources[region] = readSource(region, state.sources[region].aspect)
+	local source = state.sources[region]
+	if not (fromAtlas and region:GetAtlas() == source.atlas) then
+		state.sources[region] = readSource(region, source.aspect)
+	end
 	cropTexture(region, state)
 end
 
@@ -269,7 +273,7 @@ local function createState(button, kind)
 	if state.kind.tracksSource then
 		for _, region in pairs(state.kind.art(button)) do
 			hooksecurefunc(region, "SetTexCoord", function() updateSource(state, region) end)
-			hooksecurefunc(region, "SetAtlas", function() updateSource(state, region) end)
+			hooksecurefunc(region, "SetAtlas", function() updateSource(state, region, true) end)
 		end
 		local atlasSetters = {
 			SetNormalAtlas = button:GetNormalTexture(),
@@ -279,7 +283,7 @@ local function createState(button, kind)
 		}
 		for method, region in pairs(atlasSetters) do
 			if button[method] then
-				hooksecurefunc(button, method, function() updateSource(state, region) end)
+				hooksecurefunc(button, method, function() updateSource(state, region, true) end)
 			end
 		end
 	end
