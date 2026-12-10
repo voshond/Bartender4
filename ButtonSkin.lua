@@ -24,7 +24,7 @@ local states = setmetatable({}, {__mode = "k"})
 --[[
 	A button kind says where the artwork of a button is:
 	"icon" buttons (action, pet, stance) draw an icon texture with state textures over it
-	"art" buttons (micro menu) draw the whole button in their normal, pushed and disabled atlases
+	"art" buttons (micro menu) draw the whole button in their state atlases, or in a portrait
 ]]
 local kinds = {}
 
@@ -63,25 +63,42 @@ kinds.icon = {
 			{ region = button:GetPushedTexture(), file = [[Interface\Buttons\UI-Quickslot-Depress]], blendMode = "BLEND" },
 		}
 	end,
+	-- masks which round the artwork, and are taken off inside the border
+	masks = function(button)
+		return { { texture = button.icon, mask = button.IconMask } }
+	end,
+	-- button methods which lay out the artwork again
+	layouts = {},
 }
 
 kinds.art = {
 	-- the art is a part of a larger texture, which the button changes with its state
 	tracksSource = true,
+	-- the highlight and the flash are copies of the symbol, the character button shows a portrait instead
 	art = function(button)
-		return { button:GetNormalTexture(), button:GetPushedTexture(), button:GetDisabledTexture() }
-	end,
-	overlays = function(button)
-		return { button:GetHighlightTexture() }
-	end,
-	hidden = function(button)
-		return { button.Background, button.PushedBackground }
-	end,
-	states = function(button)
 		return {
-			{ region = button:GetHighlightTexture(), file = [[Interface\Buttons\ButtonHilight-Square]], blendMode = "ADD" },
+			button:GetNormalTexture(),
+			button:GetPushedTexture(),
+			button:GetDisabledTexture(),
+			button:GetHighlightTexture(),
+			button.FlashContent,
+			button.Portrait,
 		}
 	end,
+	overlays = function()
+		return {}
+	end,
+	-- the plates behind the symbol, and the latency bar of the game menu, which does not fit a small button
+	hidden = function(button)
+		return { button.Background, button.PushedBackground, button.Shadow, button.PushedShadow, button.MainMenuBarPerformanceBar }
+	end,
+	states = function()
+		return {}
+	end,
+	masks = function(button)
+		return { { texture = button.Portrait, mask = button.PortraitMask } }
+	end,
+	layouts = { "SetNormal", "SetPushed" },
 }
 
 local function saveArt(region)
@@ -178,11 +195,18 @@ local function createState(button, kind)
 			SetNormalAtlas = button:GetNormalTexture(),
 			SetPushedAtlas = button:GetPushedTexture(),
 			SetDisabledAtlas = button:GetDisabledTexture(),
+			SetHighlightAtlas = button:GetHighlightTexture(),
 		}
 		for method, region in pairs(atlasSetters) do
 			if button[method] then
 				hooksecurefunc(button, method, function() updateSource(state, region) end)
 			end
+		end
+	end
+
+	for _, method in ipairs(state.kind.layouts) do
+		if button[method] then
+			hooksecurefunc(button, method, function() ButtonSkin.Refresh(button) end)
 		end
 	end
 
@@ -265,8 +289,10 @@ function ButtonSkin.Refresh(button)
 		cropTexture(region, state)
 		first = first or region
 	end
-	if button.IconMask and button.icon then
-		button.icon:RemoveMaskTexture(button.IconMask)
+	for _, masked in ipairs(state.kind.masks(button)) do
+		if masked.texture and masked.mask then
+			masked.texture:RemoveMaskTexture(masked.mask)
+		end
 	end
 
 	for _, region in pairs(state.kind.hidden(button)) do
@@ -298,6 +324,12 @@ function ButtonSkin.Remove(button)
 	for _, region in pairs(state.kind.art(button)) do
 		local source = state.sources[region]
 		setTexCoord(state, region, source.left, source.right, source.top, source.bottom)
+	end
+
+	for _, masked in ipairs(state.kind.masks(button)) do
+		if masked.texture and masked.mask then
+			masked.texture:AddMaskTexture(masked.mask)
+		end
 	end
 
 	for _, region in pairs(state.kind.hidden(button)) do
