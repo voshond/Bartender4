@@ -29,6 +29,8 @@ local states = setmetatable({}, {__mode = "k"})
 local kinds = {}
 
 kinds.icon = {
+	-- icons are whole square textures
+	tracksSource = false,
 	-- the textures which show the artwork, cropped inside the border
 	art = function(button)
 		return { button.icon }
@@ -63,6 +65,8 @@ kinds.icon = {
 }
 
 kinds.art = {
+	-- the art is a part of a larger texture, which the button changes with its state
+	tracksSource = true,
 	art = function(button)
 		return { button:GetNormalTexture(), button:GetPushedTexture(), button:GetDisabledTexture() }
 	end,
@@ -124,22 +128,38 @@ function ButtonSkin.TexCoords(width, height, crop, aspect)
 	return 0.5 - w / 2, 0.5 + w / 2, 0.5 - h / 2, 0.5 + h / 2
 end
 
--- crops a texture, inside the part of its atlas if it has one
-local function cropTexture(region, state)
-	local info = region:GetAtlas() and C_Texture.GetAtlasInfo(region:GetAtlas())
-	if not info then
-		region:SetTexCoord(ButtonSkin.TexCoords(state.iconWidth, state.iconHeight, state.crop, 1))
-		return
-	end
+local FULL_SOURCE = { left = 0, right = 1, top = 0, bottom = 1, aspect = 1 }
 
-	local left, right, top, bottom = ButtonSkin.TexCoords(state.iconWidth, state.iconHeight, state.crop, info.width / info.height)
-	local atlasWidth, atlasHeight = info.rightTexCoord - info.leftTexCoord, info.bottomTexCoord - info.topTexCoord
-	region:SetTexCoord(info.leftTexCoord + left * atlasWidth, info.leftTexCoord + right * atlasWidth,
-		info.topTexCoord + top * atlasHeight, info.topTexCoord + bottom * atlasHeight)
+-- the part of its texture a region shows, as the button set it
+local function readSource(region, aspect)
+	local left, top, _, _, _, _, right, bottom = region:GetTexCoord()
+	return { left = left, right = right, top = top, bottom = bottom, aspect = aspect }
+end
+
+local function setTexCoord(state, region, left, right, top, bottom)
+	state.cropping = true
+	region:SetTexCoord(left, right, top, bottom)
+	state.cropping = false
+end
+
+-- crops a texture inside the part of its texture the button set
+local function cropTexture(region, state)
+	local source = state.sources[region]
+	local left, right, top, bottom = ButtonSkin.TexCoords(state.iconWidth, state.iconHeight, state.crop, source.aspect)
+	local width, height = source.right - source.left, source.bottom - source.top
+	setTexCoord(state, region, source.left + left * width, source.left + right * width,
+		source.top + top * height, source.top + bottom * height)
+end
+
+-- takes the part of its texture the button just set, and crops it
+local function updateSource(state, region)
+	if not state.active or state.cropping then return end
+	state.sources[region] = readSource(region, state.sources[region].aspect)
+	cropTexture(region, state)
 end
 
 local function createState(button, kind)
-	local state = { kind = kinds[kind], regions = {} }
+	local state = { kind = kinds[kind], regions = {}, sources = {} }
 
 	state.background = button:CreateTexture(nil, "BACKGROUND", nil, -8)
 
@@ -147,15 +167,20 @@ local function createState(button, kind)
 	state.border = CreateFrame("Frame", nil, button, "BackdropTemplate")
 	state.border:SetAllPoints(button)
 
-	-- a new atlas brings its own texture coordinates, crop it again
-	if kind == "art" then
-		local refresh = function() ButtonSkin.Refresh(button) end
+	-- new texture coordinates or a new atlas show another part of the texture, crop that part
+	if state.kind.tracksSource then
 		for _, region in pairs(state.kind.art(button)) do
-			hooksecurefunc(region, "SetAtlas", refresh)
+			hooksecurefunc(region, "SetTexCoord", function() updateSource(state, region) end)
+			hooksecurefunc(region, "SetAtlas", function() updateSource(state, region) end)
 		end
-		for _, method in ipairs({ "SetNormalAtlas", "SetPushedAtlas", "SetDisabledAtlas" }) do
+		local atlasSetters = {
+			SetNormalAtlas = button:GetNormalTexture(),
+			SetPushedAtlas = button:GetPushedTexture(),
+			SetDisabledAtlas = button:GetDisabledTexture(),
+		}
+		for method, region in pairs(atlasSetters) do
 			if button[method] then
-				hooksecurefunc(button, method, refresh)
+				hooksecurefunc(button, method, function() updateSource(state, region) end)
 			end
 		end
 	end
@@ -198,6 +223,11 @@ function ButtonSkin.Apply(button, skin, width, height, kind)
 			for _, region in pairs(list) do
 				state.regions[region] = saveRegion(region)
 			end
+		end
+		for _, region in pairs(state.kind.art(button)) do
+			local saved = state.regions[region]
+			local aspect = saved.height > 0 and saved.width / saved.height or 1
+			state.sources[region] = state.kind.tracksSource and readSource(region, aspect) or FULL_SOURCE
 		end
 		state.states = {}
 		for _, art in ipairs(state.kind.states(button)) do
@@ -265,12 +295,8 @@ function ButtonSkin.Remove(button)
 		restoreRegion(region, saved)
 	end
 	for _, region in pairs(state.kind.art(button)) do
-		local atlas = region:GetAtlas()
-		if atlas then
-			region:SetAtlas(atlas)
-		else
-			region:SetTexCoord(0, 1, 0, 1)
-		end
+		local source = state.sources[region]
+		setTexCoord(state, region, source.left, source.right, source.top, source.bottom)
 	end
 
 	for _, region in pairs(state.kind.hidden(button)) do

@@ -56,7 +56,6 @@ read_globals = {
 	"C_SpecializationInfo",
 	"C_Spell",
 	"C_SpellBook",
-	"C_Texture",
 	"C_XMLUtil",
 
 	-- API functions
