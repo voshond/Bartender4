@@ -33,6 +33,7 @@ read_globals = {
 	"max", "min", "floor",
 	"format",
 	"issecurevariable",
+	"hooksecurefunc",
 	"tContains",
 	"tDeleteItem",
 

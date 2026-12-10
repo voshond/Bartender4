@@ -158,6 +158,9 @@ function BT4ActionBars:OnEnable()
 		end
 	end)
 
+	-- the library lays out the button art on every update, the framed style puts it back inside the border
+	LAB10:RegisterCallback("OnButtonUpdate", function(event, button) Bartender4.ButtonSkin.Refresh(button) end)
+
 	if Masque then
 		self.MasqueFlyoutGroup = Masque:Group("Bartender4", "Flyout")
 		for _, button in pairs(LAB10.FlyoutButtons) do

@@ -305,7 +305,7 @@ function ActionBar:UpdateButtons(numbuttons, offset)
 	self.currentButtonOffset = offset
 
 	if buttons[1] then
-		self.button_width, self.button_height = buttons[1]:GetSize()
+		self.button_width, self.button_height = Bartender4.ButtonSkin.GetDefaultSize(buttons[1])
 	end
 
 	self:UpdateButtonLayout()
@@ -372,6 +372,8 @@ function ActionBar:SetFlyoutDirection(state)
 	end
 	self:UpdateButtonConfig()
 end
+
+ActionBar.FramedSupport = true
 
 ActionBar.styleKeys = { unpack(StateBar.styleKeys) }
 for _, element in ipairs({ "hotkey", "count", "macro" }) do

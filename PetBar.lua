@@ -121,6 +121,7 @@ end
 
 PetBar.button_width = 30
 PetBar.button_height = 30
+PetBar.FramedSupport = true
 function PetBar:OnEvent(event, arg1)
 	if ( event == "PET_BAR_UPDATE" or (event == "UNIT_PET" and arg1 == "player") or event == "PET_UI_UPDATE" or event == "UPDATE_VEHICLE_ACTIONBAR") then
 		self:ForAll("Update")
