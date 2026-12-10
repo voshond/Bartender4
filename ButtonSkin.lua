@@ -36,6 +36,30 @@ local function getIconRegions(button)
 	}
 end
 
+-- the modern button states are rounded frames, which do not fit a square border
+-- the framed style uses the square textures of the classic buttons instead
+local function getStateTextures(button)
+	return {
+		{ region = button:GetHighlightTexture(), file = [[Interface\Buttons\ButtonHilight-Square]], blendMode = "ADD" },
+		{ region = button:GetCheckedTexture(), file = [[Interface\Buttons\CheckButtonHilight]], blendMode = "ADD" },
+		{ region = button:GetPushedTexture(), file = [[Interface\Buttons\UI-Quickslot-Depress]], blendMode = "BLEND" },
+	}
+end
+
+local function saveArt(region)
+	return { atlas = region:GetAtlas(), texture = region:GetTexture(), blendMode = region:GetBlendMode() }
+end
+
+local function restoreArt(region, saved)
+	if saved.atlas then
+		region:SetAtlas(saved.atlas)
+	else
+		region:SetTexture(saved.texture)
+		region:SetTexCoord(0, 1, 0, 1)
+	end
+	region:SetBlendMode(saved.blendMode)
+end
+
 local function saveRegion(region)
 	local points = {}
 	for i = 1, region:GetNumPoints() do
@@ -113,6 +137,15 @@ function ButtonSkin.Apply(button, skin, width, height)
 		for _, region in pairs(getIconRegions(button)) do
 			state.regions[region] = saveRegion(region)
 		end
+		state.art = {}
+		for _, art in ipairs(getStateTextures(button)) do
+			if art.region then
+				state.art[art.region] = saveArt(art.region)
+				art.region:SetTexture(art.file)
+				art.region:SetTexCoord(0, 1, 0, 1)
+				art.region:SetBlendMode(art.blendMode)
+			end
+		end
 		state.active = true
 	end
 
@@ -160,6 +193,9 @@ function ButtonSkin.Remove(button)
 	state.border:Hide()
 
 	button:SetSize(state.width, state.height)
+	for region, saved in pairs(state.art) do
+		restoreArt(region, saved)
+	end
 	for region, saved in pairs(state.regions) do
 		restoreRegion(region, saved)
 	end
