@@ -41,6 +41,7 @@ kinds.icon = {
 		return {
 			button.cooldown,
 			button.AutoCastOverlay,
+			button.CooldownFlash,
 			button.SlotBackground,
 			button.Flash,
 			button.SpellHighlightTexture,
@@ -176,6 +177,85 @@ local function updateSource(state, region)
 	cropTexture(region, state)
 end
 
+--[[
+	Blizzard made the cast animation, the target reticle and the interrupt display for a 45px button with a rounded icon.
+	On framed buttons they are fitted to the icon inside the border.
+]]
+local BLIZZARD_ICON_SIZE = 45
+local SQUARE_MASK = [[Interface\Buttons\WHITE8X8]]
+
+-- the parts of the cast animation which are laid out once, nil if the button has none
+local function getCastRegions(button)
+	local cast = button.SpellCastAnimFrame
+	if not cast then return nil end
+	return {
+		frames = { cast.Fill, cast.EndBurst },
+		glow = cast.Fill.InnerGlowTexture,
+		masks = { cast.Fill.FillMask, cast.EndBurst.EndMask },
+	}
+end
+
+local function fitCastEffects(button, state)
+	local cast = getCastRegions(button)
+	if cast then
+		for _, frame in ipairs(cast.frames) do
+			frame:ClearAllPoints()
+			frame:SetAllPoints(button.icon)
+		end
+		cast.glow:ClearAllPoints()
+		cast.glow:SetAllPoints(button.SpellCastAnimFrame.Fill)
+		-- a square mask clips the fill to the icon
+		for _, mask in ipairs(cast.masks) do
+			mask:SetTexture(SQUARE_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+			mask:ClearAllPoints()
+			mask:SetAllPoints(mask:GetParent())
+		end
+	end
+
+	local scale = math.min(state.iconWidth, state.iconHeight) / BLIZZARD_ICON_SIZE
+	for _, frame in pairs({ button.TargetReticleAnimFrame, button.InterruptDisplay }) do
+		frame:SetScale(scale)
+	end
+end
+
+-- the fill slides across the icon, Blizzard sets its size, start and distance for every cast
+local function fitCastFill(button, state)
+	if not state.active then return end
+	local fill = button.SpellCastAnimFrame.Fill
+	local scaleX, scaleY = state.iconWidth / BLIZZARD_ICON_SIZE, state.iconHeight / BLIZZARD_ICON_SIZE
+
+	local width, height = fill.CastFill:GetSize()
+	local _, _, _, x = fill.CastFill:GetPoint(1)
+	fill.CastFill:SetSize(width * scaleX, height * scaleY)
+	fill.CastFill:SetPoint("CENTER", x * scaleX, 0)
+
+	local translation = fill.CastingAnim.CastFillTranslation
+	translation:SetOffset(translation:GetOffset() * scaleX, 0)
+end
+
+local function saveCastEffects(button, state)
+	local cast = getCastRegions(button)
+	if not cast then return end
+	for _, region in ipairs(cast.frames) do
+		state.regions[region] = saveRegion(region)
+	end
+	state.regions[cast.glow] = saveRegion(cast.glow)
+	state.castMasks = {}
+	for _, mask in ipairs(cast.masks) do
+		state.regions[mask] = saveRegion(mask)
+		state.castMasks[mask] = mask:GetAtlas()
+	end
+end
+
+local function restoreCastEffects(button, state)
+	for mask, atlas in pairs(state.castMasks or {}) do
+		mask:SetAtlas(atlas)
+	end
+	for _, frame in pairs({ button.TargetReticleAnimFrame, button.InterruptDisplay }) do
+		frame:SetScale(1)
+	end
+end
+
 local function createState(button, kind)
 	local state = { kind = kinds[kind], regions = {}, sources = {} }
 
@@ -202,6 +282,10 @@ local function createState(button, kind)
 				hooksecurefunc(button, method, function() updateSource(state, region) end)
 			end
 		end
+	end
+
+	if button.SpellCastAnimFrame then
+		hooksecurefunc(button.SpellCastAnimFrame, "SetupAnimAtlases", function() fitCastFill(button, state) end)
 	end
 
 	for _, method in ipairs(state.kind.layouts) do
@@ -263,6 +347,7 @@ function ButtonSkin.Apply(button, skin, width, height, kind)
 				art.region:SetBlendMode(art.blendMode)
 			end
 		end
+		saveCastEffects(button, state)
 		state.active = true
 	end
 
@@ -274,6 +359,7 @@ function ButtonSkin.Apply(button, skin, width, height, kind)
 	applyBackground(state, skin)
 	applyBorder(state, skin, button)
 	ButtonSkin.Refresh(button)
+	fitCastEffects(button, state)
 end
 
 -- puts the artwork and its overlays back inside the border, after the button moved or replaced them
@@ -318,6 +404,7 @@ function ButtonSkin.Remove(button)
 	for region, saved in pairs(state.states) do
 		restoreArt(region, saved)
 	end
+	restoreCastEffects(button, state)
 	for region, saved in pairs(state.regions) do
 		restoreRegion(region, saved)
 	end
