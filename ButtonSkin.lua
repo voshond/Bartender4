@@ -36,10 +36,11 @@ kinds.icon = {
 		return { button.icon }
 	end,
 	-- textures drawn over the artwork, which follow it inside the border
-	-- spell alerts, cast animations and autocast art stay on the whole button
+	-- spell alerts and cast animations stay on the whole button
 	overlays = function(button)
 		return {
 			button.cooldown,
+			button.AutoCastOverlay,
 			button.SlotBackground,
 			button.Flash,
 			button.SpellHighlightTexture,
